@@ -127,6 +127,8 @@ jobs:
 
       - name: Scan image for CRITICAL/HIGH vulnerabilities (Trivy)
         uses: aquasecurity/trivy-action@master
+        env:
+          TRIVY_EXIT_ON_EOL: '1'
         with:
           image-ref: 'app:ci'
           format: 'table'
