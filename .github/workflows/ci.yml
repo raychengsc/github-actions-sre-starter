@@ -141,7 +141,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write
 
     outputs:
       image_tag: ${{ steps.meta.outputs.version }}
