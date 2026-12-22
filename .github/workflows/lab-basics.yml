@@ -1,4 +1,4 @@
-name: Lab B - Outputs (Step to Step & Job to Job)
+name: Lab C - if Conditions and Status Functions
 
 on:
   push:
@@ -9,37 +9,30 @@ on:
   workflow_dispatch:
 
 jobs:
-  job-a-producer:
-    name: Job A (Produce values)
-    runs-on: ubuntu-latest
-
-    # Expose step outputs to downstream jobs
-    outputs:
-      release_tag: ${{ steps.gen.outputs.tag }}
-      build_env: ${{ steps.gen.outputs.target_env }}
-
-    steps:
-      - name: 1. Generate dynamic values (write to GITHUB_OUTPUT)
-        id: gen
-        run: |
-          TAG="v1.0.0-${GITHUB_SHA::7}"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "target_env=staging" >> "$GITHUB_OUTPUT"
-          echo "Generated tag=$TAG"
-
-      - name: 2. Read output in the NEXT step (same job)
-        run: |
-          echo "Step 2 sees tag=${{ steps.gen.outputs.tag }}"
-          echo "Step 2 sees env=${{ steps.gen.outputs.target_env }}"
-
-  job-b-consumer:
-    name: Job B (Consume outputs from Job A)
-    needs: [job-a-producer]
+  lab-c-conditions:
+    name: Lab C (failure, success, always)
     runs-on: ubuntu-latest
 
     steps:
-      - name: 3. Read outputs passed from Job A
+      - name: 1. Normal step (succeeds)
+        run: echo "Step 1 OK!"
+
+      - name: 2. Intentional failure (exit 1)
         run: |
-          echo "Job B received release_tag=${{ needs.job-a-producer.outputs.release_tag }}"
-          echo "Job B received build_env=${{ needs.job-a-producer.outputs.build_env }}"
-          echo "Note: steps.gen.outputs.tag would be EMPTY here because Job B is a different VM!"
+          echo "Simulating a broken test or deploy..."
+          exit 1
+
+      - name: 3. Default step (no if:) — gets SKIPPED!
+        run: echo "You will NOT see this because step 2 failed."
+
+      - name: 4. Explicit if: success() — gets SKIPPED!
+        if: success()
+        run: echo "You will NOT see this either."
+
+      - name: 5. if: failure() — RUNS to notify/alert!
+        if: failure()
+        run: echo "ALERT! A previous step failed — send Slack/PagerDuty alert here."
+
+      - name: 6. if: always() — RUNS no matter what (cleanup)!
+        if: always()
+        run: echo "Cleanup runs even when step 2 failed (e.g., upload debug logs / rm temp containers)."
