@@ -22,17 +22,17 @@ jobs:
           echo "Simulating a broken test or deploy..."
           exit 1
 
-      - name: 3. Default step (no if:) — gets SKIPPED!
+      - name: "3. Default step (no if:) — gets SKIPPED!"
         run: echo "You will NOT see this because step 2 failed."
 
-      - name: 4. Explicit if: success() — gets SKIPPED!
+      - name: "4. Explicit if: success() — gets SKIPPED!"
         if: success()
         run: echo "You will NOT see this either."
 
-      - name: 5. if: failure() — RUNS to notify/alert!
+      - name: "5. if: failure() — RUNS to notify/alert!"
         if: failure()
         run: echo "ALERT! A previous step failed — send Slack/PagerDuty alert here."
 
-      - name: 6. if: always() — RUNS no matter what (cleanup)!
+      - name: "6. if: always() — RUNS no matter what (cleanup)!"
         if: always()
         run: echo "Cleanup runs even when step 2 failed (e.g., upload debug logs / rm temp containers)."
