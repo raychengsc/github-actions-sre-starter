@@ -1,4 +1,4 @@
-name: Lab A - Variables and Scope
+name: Lab B - Outputs (Step to Step & Job to Job)
 
 on:
   push:
@@ -8,51 +8,38 @@ on:
       - '.github/workflows/lab-basics.yml'
   workflow_dispatch:
 
-# Level 1: Workflow-level env (visible to ALL jobs and steps)
-env:
-  APP_ENV: staging
-  SHARED_VAR: from-workflow
-
 jobs:
-  lab-a-vars:
-    name: Lab A (env scope & GITHUB_ENV)
+  job-a-producer:
+    name: Job A (Produce values)
     runs-on: ubuntu-latest
 
-    # Level 2: Job-level env (overrides workflow-level env for this job)
-    env:
-      SHARED_VAR: from-job
+    # Expose step outputs to downstream jobs
+    outputs:
+      release_tag: ${{ steps.gen.outputs.tag }}
+      build_env: ${{ steps.gen.outputs.target_env }}
 
     steps:
-      - name: 1. Compare workflow, job, and step env
-        # Level 3: Step-level env (highest priority, ONLY visible in this step)
-        env:
-          SHARED_VAR: from-step
-          STEP_ONLY: hello-step
+      - name: 1. Generate dynamic values (write to GITHUB_OUTPUT)
+        id: gen
         run: |
-          echo "APP_ENV=$APP_ENV"
-          echo "SHARED_VAR=$SHARED_VAR"
-          echo "STEP_ONLY=$STEP_ONLY"
+          TAG="v1.0.0-${GITHUB_SHA::7}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "target_env=staging" >> "$GITHUB_OUTPUT"
+          echo "Generated tag=$TAG"
 
-      - name: 2. Check scope in the NEXT step
+      - name: 2. Read output in the NEXT step (same job)
         run: |
-          echo "APP_ENV=$APP_ENV"
-          echo "SHARED_VAR=$SHARED_VAR"
-          echo "STEP_ONLY=${STEP_ONLY:-<EMPTY - step scope ended!>}"
+          echo "Step 2 sees tag=${{ steps.gen.outputs.tag }}"
+          echo "Step 2 sees env=${{ steps.gen.outputs.target_env }}"
 
-      - name: 3. Set a dynamic env var using GITHUB_ENV
-        run: |
-          BUILD_DATE=$(date -u +%Y-%m-%d)
-          echo "BUILD_DATE=$BUILD_DATE" >> "$GITHUB_ENV"
-          echo "Notice: normal bash export does NOT persist to the next step!"
-          export TEMP_EXPORT=i-will-disappear
+  job-b-consumer:
+    name: Job B (Consume outputs from Job A)
+    needs: [job-a-producer]
+    runs-on: ubuntu-latest
 
-      - name: 4. Read dynamic env var in next step
+    steps:
+      - name: 3. Read outputs passed from Job A
         run: |
-          echo "BUILD_DATE=$BUILD_DATE"
-          echo "TEMP_EXPORT=${TEMP_EXPORT:-<EMPTY - export died with step 3!>}"
-
-      - name: 5. How secret masking works in logs
-        run: |
-          FAKE_SECRET="super-secret-value-123"
-          echo "::add-mask::$FAKE_SECRET"
-          echo "Trying to print secret: $FAKE_SECRET"
+          echo "Job B received release_tag=${{ needs.job-a-producer.outputs.release_tag }}"
+          echo "Job B received build_env=${{ needs.job-a-producer.outputs.build_env }}"
+          echo "Note: steps.gen.outputs.tag would be EMPTY here because Job B is a different VM!"
