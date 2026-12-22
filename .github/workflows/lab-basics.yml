@@ -1,4 +1,4 @@
-name: Lab C - if Conditions and Status Functions
+name: Lab D - Artifacts Between Jobs
 
 on:
   push:
@@ -7,30 +7,45 @@ on:
   workflow_dispatch:
 
 jobs:
-  lab-c-conditions:
-    name: Lab C (failure, success, always)
+  job-a-create-file:
+    name: Job A (Create & upload artifact)
     runs-on: ubuntu-latest
 
     steps:
-      - name: 1. Normal step (succeeds)
-        run: echo "Step 1 OK!"
-
-      - name: 2. Intentional failure (exit 1)
+      - name: 1. Create a file on Job A's VM
         run: |
-          echo "Simulating a broken test or deploy..."
-          exit 1
+          mkdir -p out
+          echo "Hello from Job A! commit=$GITHUB_SHA" > out/report.txt
+          cat out/report.txt
 
-      - name: "3. Default step (no if:) — gets SKIPPED!"
-        run: echo "You will NOT see this because step 2 failed."
+      - name: 2. Upload file as an artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: my-report
+          path: out/report.txt
+          retention-days: 1
 
-      - name: "4. Explicit if: success() — gets SKIPPED!"
-        if: success()
-        run: echo "You will NOT see this either."
+  job-b-read-file:
+    name: Job B (Prove isolation, then download)
+    needs: [job-a-create-file]
+    runs-on: ubuntu-latest
 
-      - name: "5. if: failure() — RUNS to notify/alert!"
-        if: failure()
-        run: echo "ALERT! A previous step failed — send Slack/PagerDuty alert here."
+    steps:
+      - name: "3. Check if out/report.txt exists WITHOUT download"
+        run: |
+          if [ -f out/report.txt ]; then
+            echo "File exists!"
+          else
+            echo "NOT FOUND! Job B is a brand-new isolated VM."
+          fi
 
-      - name: "6. if: always() — RUNS no matter what (cleanup)!"
-        if: always()
-        run: echo "Cleanup runs even when step 2 failed (e.g., upload debug logs / rm temp containers)."
+      - name: 4. Download artifact from Job A
+        uses: actions/download-artifact@v4
+        with:
+          name: my-report
+          path: downloaded/
+
+      - name: 5. Read the downloaded file
+        run: |
+          ls -la downloaded/
+          cat downloaded/report.txt
