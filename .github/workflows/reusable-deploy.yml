@@ -1,0 +1,54 @@
+name: Reusable Deploy Workflow
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: 'Target GitHub Environment (e.g., staging, production)'
+        required: true
+        type: string
+      image_uri:
+        description: 'Full container image URI to deploy'
+        required: true
+        type: string
+    secrets:
+      DEPLOY_TOKEN:
+        description: 'Optional example secret passed from caller workflow'
+        required: false
+
+jobs:
+  deploy:
+    name: Deploy (${{ inputs.environment }})
+    runs-on: ubuntu-latest
+    # Enforces branch/reviewer approval gates configured in:
+    # Repo Settings -> Environments -> <environment>
+    environment: ${{ inputs.environment }}
+
+    permissions:
+      contents: read
+      # -----------------------------------------------------------------------
+      # Production AWS OIDC Note (No Static Access Keys!):
+      # In a real production setup deploying to AWS (EKS, ECS, S3, Terraform),
+      # add `id-token: write` below and replace static AWS_ACCESS_KEY_ID /
+      # AWS_SECRET_ACCESS_KEY secrets with short-lived federated credentials:
+      #
+      # permissions:
+      #   contents: read
+      #   id-token: write
+      #
+      # - name: Configure AWS credentials via OIDC
+      #   uses: aws-actions/configure-aws-credentials@v4
+      #   with:
+      #     role-to-assume: arn:aws:iam::123456789012:role/github-actions-deploy
+      #     aws-region: us-east-1
+      #
+      # GitHub mints a signed JWT, AWS IAM validates the trust policy
+      # (repo, branch, or environment claim), and issues temporary STS creds.
+      # -----------------------------------------------------------------------
+
+    steps:
+      - name: Simulate deployment
+        run: |
+          echo "Deploying image: ${{ inputs.image_uri }}"
+          echo "Target environment: ${{ inputs.environment }}"
+          echo "In production, this step would run: helm upgrade --install / kubectl set image / terraform apply"
