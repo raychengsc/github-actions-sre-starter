@@ -1,11 +1,11 @@
 # Stage 1: Install production dependencies only
-FROM node:20-alpine AS deps
+FROM node:16.13.0-alpine AS deps
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
 # Stage 2: Minimal hardened runtime image
-FROM node:20-alpine AS runner
+FROM node:16.13.0-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=3000
