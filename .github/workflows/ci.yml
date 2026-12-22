@@ -7,6 +7,11 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Cancel redundant queued/running pipelines on the same branch/PR
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 # Least-privilege default; jobs that push packages or use OIDC opt in explicitly.
 permissions:
   contents: read
@@ -80,12 +85,11 @@ jobs:
           retention-days: 7
 
   # ---------------------------------------------------------------------------
-  # Job 2: Build Docker image, smoke-test /live, and scan with Trivy
+  # Job 2: Build Docker image, smoke-test /live, and scan with Trivy (runs in parallel with test)
   # GitLab CI parallel: DinD build stage + security scanning job
   # ---------------------------------------------------------------------------
   build-and-scan:
     name: Build, Smoke Test & Trivy Scan
-    needs: [test]
     runs-on: ubuntu-latest
 
     steps:
@@ -133,14 +137,16 @@ jobs:
 
   # ---------------------------------------------------------------------------
   # Job 3: Push image to GitHub Container Registry (main branch only)
+  # Parallel fan-in: waits for both test and build-and-scan to pass
   # ---------------------------------------------------------------------------
   push-image:
     name: Push Image to GHCR
-    needs: [build-and-scan]
+    needs: [test, build-and-scan]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      packages: write
 
     outputs:
       image_tag: ${{ steps.meta.outputs.version }}
