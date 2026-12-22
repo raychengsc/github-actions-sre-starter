@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - test-pr
-    paths:
-      - '.github/workflows/lab-basics.yml'
   workflow_dispatch:
 
 jobs:
