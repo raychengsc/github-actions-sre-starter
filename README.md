@@ -124,3 +124,5 @@ In your GitHub repo:
 | **Workflow Token Scope** | **Explicit `permissions:` block** (`contents: read` at workflow level; `packages: write` only on `push-image`) | Default broad `GITHUB_TOKEN` permissions across all jobs | Enforces least privilege. If a test runner or third-party action in `test` or `build-and-scan` is compromised, the attacker cannot push malicious packages or write to the repo. |
 | **Shift-Left Image Gate** | **Container smoke test (`/live`) + Trivy scan BEFORE `push-image`** | Build & push straight to `ghcr.io`, then scan or test in staging | Prevents broken or vulnerable (`CRITICAL`/`HIGH`) artifacts from ever entering the registry, reducing registry pollution, rollback risk, and downstream supply-chain exposure. |
 | **Workflow Modularity** | **Reusable workflow (`reusable-deploy.yml` via `workflow_call`)** | Copy-pasting deploy YAML into every service workflow | Single source of truth for deployment logic, environment gates, and auditability (similar to GitLab CI `extends`/`include`). Enables platform teams to enforce guardrails centrally across many repos. |
+
+<!-- PR trigger test -->
