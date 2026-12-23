@@ -1,11 +1,18 @@
 version: 2
 updates:
-  # Keep npm dependencies (express, pg, jest, etc.) up to date
+  # Keep npm dependencies up to date (group minor/patch to reduce PR noise)
   - package-ecosystem: "npm"
     directory: "/"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    groups:
+      npm-minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
 
   # Keep Dockerfile base image (e.g., node:20-alpine) patched
   - package-ecosystem: "docker"
@@ -14,9 +21,13 @@ updates:
       interval: "weekly"
     open-pull-requests-limit: 3
 
-  # Keep GitHub Actions (actions/checkout, docker/build-push-action, etc.) up to date
+  # Group all GitHub Actions updates into a single weekly PR
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    groups:
+      github-actions-all:
+        patterns:
+          - "*"
