@@ -22,6 +22,28 @@ env:
 
 jobs:
   # ---------------------------------------------------------------------------
+  # Job 0: Secret Scanning (Gitleaks) — runs in parallel with test & build
+  # ---------------------------------------------------------------------------
+  secret-scan:
+    name: Secret Scan (Gitleaks)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Required on pull_request events so Gitleaks can list PR commits via GitHub API
+      pull-requests: read
+    steps:
+      - name: Checkout full history for secret scanning
+        uses: actions/checkout@v4
+        with:
+          # Full history required so Gitleaks can scan previous commits, not just HEAD
+          fetch-depth: 0
+
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # ---------------------------------------------------------------------------
   # Job 1: Unit & Integration Tests (with PostgreSQL service container)
   # GitLab CI parallel: `services: [postgres]` + `cache:` + `artifacts:`
   # ---------------------------------------------------------------------------
@@ -148,7 +170,7 @@ jobs:
   # ---------------------------------------------------------------------------
   push-image:
     name: Push Image to GHCR
-    needs: [test, build-and-scan]
+    needs: [secret-scan, test, build-and-scan]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
