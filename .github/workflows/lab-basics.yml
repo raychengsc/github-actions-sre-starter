@@ -1,4 +1,4 @@
-name: Lab E - Job Summary and Cache
+name: Lab F - continue-on-error, outcome vs conclusion & timeout
 
 on:
   push:
@@ -7,38 +7,35 @@ on:
   workflow_dispatch:
 
 jobs:
-  lab-e-summary-and-cache:
-    name: Lab E (GITHUB_STEP_SUMMARY & actions/cache)
+  lab-f-resilience:
+    name: Lab F (error handling & defaults)
     runs-on: ubuntu-latest
+    # Prevent runaway jobs from burning runner minutes
+    timeout-minutes: 5
+    # Apply defaults to every `run:` step in this job
+    defaults:
+      run:
+        shell: bash
 
     steps:
-      - name: 1. Restore a simple cache
-        id: cache-demo
-        uses: actions/cache@v4
-        with:
-          path: my-cache/
-          key: lab-e-demo-v1
-
-      - name: 2. Create cached file on cache miss
+      - name: 1. Non-blocking step (continue-on-error)
+        id: risky
+        continue-on-error: true
         run: |
-          mkdir -p my-cache
-          if [ "${{ steps.cache-demo.outputs.cache-hit }}" == "true" ]; then
-            echo "CACHE HIT! Reusing file from previous run:"
-            cat my-cache/data.txt
-          else
-            echo "CACHE MISS! Generating file now (will be saved for next run)..."
-            echo "Generated at $(date -u +%Y-%m-%dT%H:%M:%SZ)" > my-cache/data.txt
-            cat my-cache/data.txt
-          fi
+          echo "Running a flaky/experimental linter..."
+          exit 1
 
-      - name: 3. Write a Markdown report to Job Summary
+      - name: 2. Check outcome vs conclusion
+        run: |
+          echo "steps.risky.outcome    = ${{ steps.risky.outcome }}"
+          echo "steps.risky.conclusion = ${{ steps.risky.conclusion }}"
+          echo "Why? outcome is the REAL result (failure), conclusion is AFTER continue-on-error (success)!"
+
+      - name: 3. Write summary
         run: |
           {
-            echo "## Lab E Run Report"
-            echo ""
-            echo "| Field | Value |"
-            echo "| --- | --- |"
-            echo "| Commit | \`${GITHUB_SHA::7}\` |"
-            echo "| Branch | \`${GITHUB_REF_NAME}\` |"
-            echo "| Cache Hit | **${{ steps.cache-demo.outputs.cache-hit || 'false' }}** |"
+            echo "## Lab F: Resilience"
+            echo "- \`outcome\`: **${{ steps.risky.outcome }}**"
+            echo "- \`conclusion\`: **${{ steps.risky.conclusion }}**"
+            echo "- Job still **PASSED** because \`continue-on-error: true\` prevented exit 1 from failing the job."
           } >> "$GITHUB_STEP_SUMMARY"
