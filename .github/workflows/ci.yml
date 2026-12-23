@@ -27,6 +27,10 @@ jobs:
   secret-scan:
     name: Secret Scan (Gitleaks)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Required on pull_request events so Gitleaks can list PR commits via GitHub API
+      pull-requests: read
     steps:
       - name: Checkout full history for secret scanning
         uses: actions/checkout@v4
