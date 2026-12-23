@@ -135,22 +135,24 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Smoke test container /live endpoint
-        run: |
-          docker run -d --name app-smoke -p 3000:3000 app:ci
-          for i in $(seq 1 10); do
-            if curl -sf http://localhost:3000/live | grep -q '"status":"live"'; then
-              echo "Smoke test passed!"
-              docker rm -f app-smoke
-              exit 0
-            fi
-            echo "Waiting for /live ($i/10)..."
-            sleep 2
-          done
-          echo "Smoke test failed. Container logs:"
-          docker logs app-smoke
-          docker rm -f app-smoke
-          exit 1
+      - name: Start container for smoke test
+        run: docker run -d --name app-smoke -p 3000:3000 app:ci
+
+      - name: Wait for /live endpoint (Composite Action)
+        uses: ./.github/actions/wait-for-url
+        with:
+          url: http://localhost:3000/live
+          expected: '"status":"live"'
+          max_attempts: '10'
+          interval_seconds: '2'
+
+      - name: Print container logs on smoke test failure
+        if: failure()
+        run: docker logs app-smoke || true
+
+      - name: Clean up smoke test container
+        if: always()
+        run: docker rm -f app-smoke || true
 
       - name: Scan image for CRITICAL/HIGH vulnerabilities (Trivy)
         uses: aquasecurity/trivy-action@475ab18123c21804f6ef7a5d0f5c80d7f136cc78 # master
