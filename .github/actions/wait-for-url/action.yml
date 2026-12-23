@@ -1,0 +1,42 @@
+name: Wait for HTTP URL
+description: Poll an HTTP endpoint until it returns HTTP 200 and matches an expected substring
+
+inputs:
+  url:
+    description: 'URL to poll (e.g., http://localhost:3000/live)'
+    required: true
+  expected:
+    description: 'Expected substring in the response body'
+    required: false
+    default: ''
+  max_attempts:
+    description: 'Maximum number of polling attempts'
+    required: false
+    default: '10'
+  interval_seconds:
+    description: 'Seconds to wait between attempts'
+    required: false
+    default: '2'
+
+runs:
+  using: composite
+  steps:
+    - name: Poll endpoint until ready
+      shell: bash
+      env:
+        TARGET_URL: ${{ inputs.url }}
+        EXPECTED_TEXT: ${{ inputs.expected }}
+        MAX_ATTEMPTS: ${{ inputs.max_attempts }}
+        INTERVAL_SECONDS: ${{ inputs.interval_seconds }}
+      run: |
+        for i in $(seq 1 "$MAX_ATTEMPTS"); do
+          BODY=$(curl -sf "$TARGET_URL" || true)
+          if [ -n "$BODY" ] && { [ -z "$EXPECTED_TEXT" ] || echo "$BODY" | grep -q "$EXPECTED_TEXT"; }; then
+            echo "Endpoint ready: $TARGET_URL ($BODY)"
+            exit 0
+          fi
+          echo "Waiting for $TARGET_URL ($i/$MAX_ATTEMPTS)..."
+          sleep "$INTERVAL_SECONDS"
+        done
+        echo "Timed out waiting for $TARGET_URL"
+        exit 1
