@@ -26,8 +26,13 @@ jobs:
   # GitLab CI parallel: `services: [postgres]` + `cache:` + `artifacts:`
   # ---------------------------------------------------------------------------
   test:
-    name: Test (Unit + Integration)
+    name: Test (Node ${{ matrix.node-version }})
     runs-on: ubuntu-latest
+    strategy:
+      # Keep running other matrix jobs even if one Node version fails
+      fail-fast: false
+      matrix:
+        node-version: ['20', '22']
 
     services:
       postgres:
@@ -54,7 +59,7 @@ jobs:
       - name: Set up Node.js with npm cache
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: ${{ matrix.node-version }}
           cache: 'npm'
 
       - name: Wait for PostgreSQL readiness
@@ -80,7 +85,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: coverage-report
+          name: coverage-report-node-${{ matrix.node-version }}
           path: coverage/
           retention-days: 7
 
