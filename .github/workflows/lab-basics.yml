@@ -1,4 +1,4 @@
-name: Lab D - Artifacts Between Jobs
+name: Lab E - Job Summary and Cache
 
 on:
   push:
@@ -7,45 +7,38 @@ on:
   workflow_dispatch:
 
 jobs:
-  job-a-create-file:
-    name: Job A (Create & upload artifact)
+  lab-e-summary-and-cache:
+    name: Lab E (GITHUB_STEP_SUMMARY & actions/cache)
     runs-on: ubuntu-latest
 
     steps:
-      - name: 1. Create a file on Job A's VM
-        run: |
-          mkdir -p out
-          echo "Hello from Job A! commit=$GITHUB_SHA" > out/report.txt
-          cat out/report.txt
-
-      - name: 2. Upload file as an artifact
-        uses: actions/upload-artifact@v4
+      - name: 1. Restore a simple cache
+        id: cache-demo
+        uses: actions/cache@v4
         with:
-          name: my-report
-          path: out/report.txt
-          retention-days: 1
+          path: my-cache/
+          key: lab-e-demo-v1
 
-  job-b-read-file:
-    name: Job B (Prove isolation, then download)
-    needs: [job-a-create-file]
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: "3. Check if out/report.txt exists WITHOUT download"
+      - name: 2. Create cached file on cache miss
         run: |
-          if [ -f out/report.txt ]; then
-            echo "File exists!"
+          mkdir -p my-cache
+          if [ "${{ steps.cache-demo.outputs.cache-hit }}" == "true" ]; then
+            echo "CACHE HIT! Reusing file from previous run:"
+            cat my-cache/data.txt
           else
-            echo "NOT FOUND! Job B is a brand-new isolated VM."
+            echo "CACHE MISS! Generating file now (will be saved for next run)..."
+            echo "Generated at $(date -u +%Y-%m-%dT%H:%M:%SZ)" > my-cache/data.txt
+            cat my-cache/data.txt
           fi
 
-      - name: 4. Download artifact from Job A
-        uses: actions/download-artifact@v4
-        with:
-          name: my-report
-          path: downloaded/
-
-      - name: 5. Read the downloaded file
+      - name: 3. Write a Markdown report to Job Summary
         run: |
-          ls -la downloaded/
-          cat downloaded/report.txt
+          {
+            echo "## Lab E Run Report"
+            echo ""
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Commit | \`${GITHUB_SHA::7}\` |"
+            echo "| Branch | \`${GITHUB_REF_NAME}\` |"
+            echo "| Cache Hit | **${{ steps.cache-demo.outputs.cache-hit || 'false' }}** |"
+          } >> "$GITHUB_STEP_SUMMARY"
