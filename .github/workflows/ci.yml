@@ -135,22 +135,24 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Smoke test container /live endpoint
-        run: |
-          docker run -d --name app-smoke -p 3000:3000 app:ci
-          for i in $(seq 1 10); do
-            if curl -sf http://localhost:3000/live | grep -q '"status":"live"'; then
-              echo "Smoke test passed!"
-              docker rm -f app-smoke
-              exit 0
-            fi
-            echo "Waiting for /live ($i/10)..."
-            sleep 2
-          done
-          echo "Smoke test failed. Container logs:"
-          docker logs app-smoke
-          docker rm -f app-smoke
-          exit 1
+      - name: Start container for smoke test
+        run: docker run -d --name app-smoke -p 3000:3000 app:ci
+
+      - name: Wait for /live endpoint (Composite Action)
+        uses: ./.github/actions/wait-for-url
+        with:
+          url: http://localhost:3000/live
+          expected: '"status":"live"'
+          max_attempts: '10'
+          interval_seconds: '2'
+
+      - name: Print container logs on smoke test failure
+        if: failure()
+        run: docker logs app-smoke || true
+
+      - name: Clean up smoke test container
+        if: always()
+        run: docker rm -f app-smoke || true
 
       - name: Scan image for CRITICAL/HIGH vulnerabilities (Trivy)
         uses: aquasecurity/trivy-action@475ab18123c21804f6ef7a5d0f5c80d7f136cc78 # master
@@ -245,3 +247,59 @@ jobs:
       environment: production
       image_uri: ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
     secrets: inherit
+
+  # ---------------------------------------------------------------------------
+  # Job 5: Sticky PR Comment Bot (pull_request only)
+  # Updates a single comment instead of spamming the PR on every push
+  # ---------------------------------------------------------------------------
+  pr-comment:
+    name: Post Sticky PR Summary
+    needs: [secret-scan, test, build-and-scan]
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+
+    steps:
+      - name: Create or update sticky CI comment
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          script: |
+            const marker = '<!-- ci-sticky-comment -->';
+            const icon = (result) => result === 'success' ? 'PASS' : result === 'failure' ? 'FAIL' : result.toUpperCase();
+            const body = [
+              marker,
+              '### CI/CD Check Summary',
+              '',
+              '| Job | Result |',
+              '| --- | --- |',
+              `| Secret Scan (Gitleaks) | **${icon('${{ needs.secret-scan.result }}')}** |`,
+              `| Test (Node 20/22 Matrix) | **${icon('${{ needs.test.result }}')}** |`,
+              `| Build, Smoke Test & Trivy | **${icon('${{ needs.build-and-scan.result }}')}** |`,
+              '',
+              `_Updated for commit \`${context.sha.slice(0, 7)}\`_`
+            ].join('\n');
+
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+            });
+            const existing = comments.find((c) => c.body && c.body.includes(marker));
+
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body,
+              });
+            }
