@@ -1,6 +1,6 @@
-# GitHub Actions SRE Learning & Portfolio Starter
+# Secure CI/CD Pipeline (GitHub Actions)
 
-A minimal, production-style **GitHub Actions CI/CD & Supply Chain Security** repository designed for Senior SRE / DevOps interviews—with direct parallels to **GitLab CI/CD**, Kubernetes, Terraform, and Docker.
+A production-style **GitHub Actions CI/CD & Supply Chain Security** reference repository built with DevSecOps best practices—with direct parallels to **GitLab CI/CD**, Kubernetes, Terraform, and Docker.
 
 The application itself is intentionally tiny (Express + PostgreSQL + Jest) so the spotlight stays on production CI/CD design, least-privilege security, supply-chain hardening, and real-world troubleshooting.
 
