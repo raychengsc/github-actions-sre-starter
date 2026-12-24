@@ -1,6 +1,6 @@
-# GitHub Actions SRE Learning & Portfolio Starter
+# Secure CI/CD Pipeline (GitHub Actions)
 
-A minimal, production-style **GitHub Actions CI/CD & Supply Chain Security** repository designed for Senior SRE / DevOps interviews—with direct parallels to **GitLab CI/CD**, Kubernetes, Terraform, and Docker.
+A production-style **GitHub Actions CI/CD & Supply Chain Security** reference repository built with DevSecOps best practices—with direct parallels to **GitLab CI/CD**, Kubernetes, Terraform, and Docker.
 
 The application itself is intentionally tiny (Express + PostgreSQL + Jest) so the spotlight stays on production CI/CD design, least-privilege security, supply-chain hardening, and real-world troubleshooting.
 
@@ -71,6 +71,7 @@ flowchart LR
 | **Action SHA Pinning** | All third-party actions pinned to full 40-char commit SHAs (with `# vX` comment) | Prevents mutable-tag supply-chain attacks; Dependabot updates SHAs automatically |
 | **Least-Privilege `GITHUB_TOKEN`** | Workflow default `contents: read`; per-job opt-in (`pull-requests: read/write`, `packages: write`, `id-token: write`) | Minimizes blast radius if any runner step or action is compromised |
 | **Secret Scanning** | `gitleaks/gitleaks-action` with `fetch-depth: 0` | Catches secrets leaked in current or previous commits |
+| **IaC / Config Scanning** | `bridgecrewio/checkov-action` (`dockerfile,github_actions`) | Scans `Dockerfile` and workflow YAML for security misconfigurations |
 | **Hardened Container Image** | Multi-stage `node:20-alpine`, `apk upgrade --no-cache`, strips unused `npm`/`npx`/`yarn`/`corepack`, `USER node` | Cuts attack surface and eliminates bundled package-manager CVEs |
 | **Trivy + EOL Gate** | `exit-code: '1'`, `severity: 'CRITICAL,HIGH'`, `ignore-unfixed: true`, **`TRIVY_EXIT_ON_EOL: '1'`** | Prevents false negatives where an EOL base image reports 0 fixable CVEs |
 | **Keyless Image Signing (Sigstore)** | `cosign sign` via GitHub OIDC (`id-token: write`) on immutable `@sha256:...` digest | Cryptographic provenance with zero static private keys, recorded in Rekor |

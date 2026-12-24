@@ -1,7 +1,7 @@
 {
-  "name": "github-actions-sre-starter",
+  "name": "secure-cicd-pipeline-gha",
   "version": "1.0.0",
-  "description": "Minimal Node.js + PostgreSQL API for mastering GitHub Actions",
+  "description": "Production-style GitHub Actions DevSecOps & supply-chain security pipeline",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
