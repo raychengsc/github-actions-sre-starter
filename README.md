@@ -1,8 +1,8 @@
-# GitHub Actions SRE Learning Starter
+# GitHub Actions SRE Learning & Portfolio Starter
 
-A minimal, production-style starter repository built to master **GitHub Actions**—designed for engineers coming from **GitLab CI/CD**, Kubernetes, Terraform, and Docker.
+A minimal, production-style **GitHub Actions CI/CD & Supply Chain Security** repository designed for Senior SRE / DevOps interviews—with direct parallels to **GitLab CI/CD**, Kubernetes, Terraform, and Docker.
 
-The application itself is intentionally tiny (Express + PostgreSQL + Jest) so you can spend 90% of your time experimenting with workflows, caching, security scanning, GHCR, reusable workflows, and environment gates.
+The application itself is intentionally tiny (Express + PostgreSQL + Jest) so the spotlight stays on production CI/CD design, least-privilege security, supply-chain hardening, and real-world troubleshooting.
 
 ---
 
@@ -10,21 +10,29 @@ The application itself is intentionally tiny (Express + PostgreSQL + Jest) so yo
 
 ```mermaid
 flowchart LR
-    A["Trigger: push (main) / pull_request / workflow_dispatch"] --> B["Job 1: test\n(PostgreSQL service + npm cache + Jest + coverage artifact)"]
-    B --> C["Job 2: build-and-scan\n(Docker Buildx + GHA cache + /live smoke test + Trivy scan)"]
-    C -->|"only on push to main"| D["Job 3: push-image\n(GHCR login via GITHUB_TOKEN + push sha & latest tags)"]
-    D -->|"workflow_call"| E["Job 4: deploy-production\n(reusable-deploy.yml + Environment gate)"]
+    T["Trigger:\npush (main) / pull_request / workflow_dispatch"] --> C["concurrency check\n(cancel stale runs)"]
+    C --> S["Job 0: secret-scan\n(Gitleaks + fetch-depth: 0)"]
+    C --> M["Job 1: test\n(Matrix: Node 20 & 22\nPostgres healthcheck + Jest)"]
+    C --> B["Job 2: build-and-scan\n(Multi-stage Docker + wait-for-url\nComposite Action + Trivy + EOL gate)"]
+    S --> P["Job 3: push-image (main only)\n(GHCR push + Cosign keyless OIDC\n+ SPDX SBOM artifact)"]
+    M --> P
+    B --> P
+    P --> D["Job 4: deploy-production (main only)\n(reusable-deploy.yml\n+ Environment approval gate)"]
+    S --> PR["Job 5: pr-comment (PR only)\n(Sticky CI summary bot)"]
+    M --> PR
+    B --> PR
 ```
 
 ### Quick GitLab CI → GitHub Actions Mapping
 
 | GitLab CI/CD | GitHub Actions |
 | --- | --- |
-| `stages:` | `jobs:` + `needs:` DAG |
-| `services: [postgres]` | `services: postgres:` |
+| `stages:` | `jobs:` + `needs:` DAG (parallel by default) |
+| `services: [postgres]` | `services: postgres:` + `--health-cmd` |
 | `cache:` | `actions/setup-node` (`cache: 'npm'`) & `type=gha` Docker cache |
 | `artifacts:` | `actions/upload-artifact` / `actions/download-artifact` |
-| `extends` / `!reference` / `include:` | `workflow_call` (reusable workflows) & composite actions |
+| `include:` job template | `workflow_call` (`reusable-deploy.yml`) |
+| `!reference` script function | Composite Action (`.github/actions/wait-for-url/action.yml`) |
 | `CI_JOB_TOKEN` | `GITHUB_TOKEN` (scoped via `permissions:`) |
 
 ---
@@ -33,17 +41,21 @@ flowchart LR
 
 ```text
 .
-├── .github/workflows/
-│   ├── ci.yml                  # Main CI/CD pipeline (test -> build/scan -> push -> deploy)
-│   └── reusable-deploy.yml     # Reusable workflow with Environment gate & OIDC notes
+├── .github/
+│   ├── actions/wait-for-url/
+│   │   └── action.yml              # Composite Action (reusable HTTP polling step)
+│   ├── workflows/
+│   │   ├── ci.yml                  # Main CI/CD + supply-chain security pipeline
+│   │   └── reusable-deploy.yml     # Reusable workflow with Environment gate & OIDC notes
+│   └── dependabot.yml              # Grouped weekly updates (npm, docker, github-actions)
 ├── src/
-│   ├── app.js                  # Express API (/live, GET/POST /items)
-│   ├── db.js                   # PostgreSQL pool & schema init
-│   └── server.js               # HTTP entrypoint
+│   ├── app.js                      # Express API (/live, GET/POST /items)
+│   ├── db.js                       # PostgreSQL pool & schema init
+│   └── server.js                   # HTTP entrypoint
 ├── tests/
-│   ├── app.test.js             # Unit tests (no DB required)
-│   └── integration.test.js     # Integration tests (PostgreSQL)
-├── Dockerfile                  # Multi-stage Alpine image running as non-root `node`
+│   ├── app.test.js                 # Unit tests (no DB required)
+│   └── integration.test.js         # Integration tests (PostgreSQL)
+├── Dockerfile                      # Multi-stage Alpine image (patched, no npm/yarn, non-root)
 ├── .dockerignore
 ├── .gitignore
 ├── package.json
@@ -52,67 +64,48 @@ flowchart LR
 
 ---
 
-## Step-by-Step Setup & Verification
+## Security & Supply-Chain Hardening Implemented
 
-### 1. Run unit tests locally (optional)
+| Control | Implementation | Why It Matters |
+| --- | --- | --- |
+| **Action SHA Pinning** | All third-party actions pinned to full 40-char commit SHAs (with `# vX` comment) | Prevents mutable-tag supply-chain attacks; Dependabot updates SHAs automatically |
+| **Least-Privilege `GITHUB_TOKEN`** | Workflow default `contents: read`; per-job opt-in (`pull-requests: read/write`, `packages: write`, `id-token: write`) | Minimizes blast radius if any runner step or action is compromised |
+| **Secret Scanning** | `gitleaks/gitleaks-action` with `fetch-depth: 0` | Catches secrets leaked in current or previous commits |
+| **Hardened Container Image** | Multi-stage `node:20-alpine`, `apk upgrade --no-cache`, strips unused `npm`/`npx`/`yarn`/`corepack`, `USER node` | Cuts attack surface and eliminates bundled package-manager CVEs |
+| **Trivy + EOL Gate** | `exit-code: '1'`, `severity: 'CRITICAL,HIGH'`, `ignore-unfixed: true`, **`TRIVY_EXIT_ON_EOL: '1'`** | Prevents false negatives where an EOL base image reports 0 fixable CVEs |
+| **Keyless Image Signing (Sigstore)** | `cosign sign` via GitHub OIDC (`id-token: write`) on immutable `@sha256:...` digest | Cryptographic provenance with zero static private keys, recorded in Rekor |
+| **SBOM Generation** | `anchore/sbom-action` (`spdx-json`) uploaded as `sbom-spdx.json` artifact | Complete software bill of materials for audits and incident response |
+| **Safe Composite Action** | Inputs passed via `env:` instead of direct `${{ inputs.* }}` interpolation in `run:` | Prevents shell/script injection attacks |
+| **Dependabot Groups** | `.github/dependabot.yml` groups `github-actions` and npm `minor`/`patch` updates | Eliminates PR fatigue while isolating major app bumps for review |
+
+---
+
+## Setup & Verification
+
+### 1. Run unit tests locally
 ```bash
 npm install
 npm run test:unit
 ```
-*(Integration tests require a local PostgreSQL instance, or just let GitHub Actions spin it up for you!)*
 
-### 2. Initialize Git and push to a new GitHub repository
-Create an empty repository on GitHub (e.g., `github-actions-sre-starter`), then run:
-
-```bash
-git init -b main
-git add .
-git commit -m "chore: initial GitHub Actions starter"
-git remote add origin https://github.com/<your-username>/<your-repo>.git
-git push -u origin main
-```
-
-### 3. Configure the Production Environment gate (recommended)
-In your GitHub repo:
+### 2. Enable the Production Environment Approval Gate
 1. Go to **Settings → Environments → New environment**.
 2. Name it `production`.
 3. Enable **Required reviewers** and add yourself.
-4. Save. Now every `deploy-production` job pauses until you click **Review deployments → Approve**.
+4. Save—now `deploy-production` pauses until you click **Review deployments → Approve**.
 
-### 4. Verify each workflow run
-1. Open the **Actions** tab in your repo.
-2. Watch your first run on `main`:
-   - `Test (Unit + Integration)` starts Postgres, waits for `pg_isready`, runs Jest, and uploads `coverage-report`.
-   - `Build, Smoke Test & Trivy Scan` builds the image, curls `/live`, and scans for `CRITICAL`/`HIGH` CVEs.
-   - `Push Image to GHCR` pushes `ghcr.io/<owner>/<repo>:sha-<commit>` and `:latest`.
-   - `Deploy to Production` triggers `reusable-deploy.yml` and waits at the `production` environment gate (if configured).
-3. Open a test branch & Pull Request to confirm `push-image` and `deploy-production` are **skipped** on PRs.
-4. Test manual execution via **Actions → CI/CD Pipeline → Run workflow**.
-
----
-
-## Troubleshooting Checklist
-
-- **PostgreSQL port / readiness timing failures**
-  - Ensure `services.postgres.ports` maps `5432:5432` and `DATABASE_URL` matches `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB`.
-  - Keep the `pg_isready` loop in place—containers can pass Docker startup before Postgres accepts TCP connections.
-- **`GITHUB_TOKEN` fails pushing to GHCR (`403 Forbidden` / `permission_denied`)**
-  - Verify `push-image` has `permissions: packages: write`.
-  - Check **Repo Settings → Actions → General → Workflow permissions** is not blocking package writes.
-  - Note: GHCR image names must be lowercase (`${{ github.repository }}` works if your username/repo are lowercase).
-- **Trivy fails the build**
-  - That is intentional for `CRITICAL` and `HIGH` fixable vulnerabilities (`exit-code: '1'`, `ignore-unfixed: true`).
-  - Inspect the table output in the job log, update the base image (`node:20-alpine`) or vulnerable npm package, and re-run.
-- **No `package-lock.json` error on `npm ci`**
-  - `actions/setup-node` with `cache: 'npm'` and `npm ci` both require `package-lock.json` to be committed. Run `npm install` once locally and commit `package-lock.json`.
-
----
-
-## 3 Progressive Next-Level Challenges
-
-1. **Matrix Build & Test**: Update Job 1 (`test`) to use `strategy.matrix` across Node.js `18` and `20` (and optionally PostgreSQL `15` and `16`) with `fail-fast: false`.
-2. **PR-Only Ephemeral Check / Preview**: Add a job gated by `if: github.event_name == 'pull_request'` that posts a sticky PR comment with the build status, coverage summary, or Trivy scan results (using `actions/github-script`).
-3. **Automated Dependency Hygiene**: Add `.github/dependabot.yml` to automatically open weekly PRs for `npm`, `docker`, and `github-actions` updates—and watch your CI pipeline validate them automatically.
+### 3. Verify the Cosign Image Signature Locally
+Install Cosign (`brew install cosign`). If your GHCR package is private, log in first using a GitHub Personal Access Token (`read:packages`):
+```bash
+docker login ghcr.io -u <your-github-username>
+```
+Verify the keyless signature against the exact workflow identity:
+```bash
+cosign verify \
+  --certificate-identity="https://github.com/<owner>/<repo>/.github/workflows/ci.yml@refs/heads/main" \
+  --certificate-oidc-issuer="https://token.actions.githubusercontent.com" \
+  ghcr.io/<owner>/<repo>:latest
+```
 
 ---
 
@@ -120,7 +113,25 @@ In your GitHub repo:
 
 | Decision | What We Chose | Alternative | Why (Interview Talking Point) |
 | --- | --- | --- | --- |
-| **Cloud Authentication** | **AWS OIDC** (`id-token: write` + `aws-actions/configure-aws-credentials`) | Static `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` stored in GitHub Secrets | Short-lived, automatically rotated STS credentials scoped to a specific repo/branch/environment via IAM trust policy. Eliminates long-lived secret sprawl, rotation toil, and blast radius if a secret leaks. |
-| **Workflow Token Scope** | **Explicit `permissions:` block** (`contents: read` at workflow level; `packages: write` only on `push-image`) | Default broad `GITHUB_TOKEN` permissions across all jobs | Enforces least privilege. If a test runner or third-party action in `test` or `build-and-scan` is compromised, the attacker cannot push malicious packages or write to the repo. |
-| **Shift-Left Image Gate** | **Container smoke test (`/live`) + Trivy scan BEFORE `push-image`** | Build & push straight to `ghcr.io`, then scan or test in staging | Prevents broken or vulnerable (`CRITICAL`/`HIGH`) artifacts from ever entering the registry, reducing registry pollution, rollback risk, and downstream supply-chain exposure. |
-| **Workflow Modularity** | **Reusable workflow (`reusable-deploy.yml` via `workflow_call`)** | Copy-pasting deploy YAML into every service workflow | Single source of truth for deployment logic, environment gates, and auditability (similar to GitLab CI `extends`/`include`). Enables platform teams to enforce guardrails centrally across many repos. |
+| **Cloud Authentication** | **OIDC** (`id-token: write`) for Sigstore / AWS STS | Static access keys / private signing keys in Secrets | Short-lived, automatically rotated credentials scoped by repository, branch, and workflow identity. Eliminates secret sprawl and rotation toil. |
+| **Workflow Token Scope** | **Explicit `permissions:` block** (`contents: read` default; per-job opt-in) | Default broad `GITHUB_TOKEN` permissions | Enforces least privilege so compromised test or build steps cannot push packages or alter PRs. |
+| **Action Versioning** | **Full 40-char commit SHA pinning** + Dependabot | Mutable tags (`@v4`, `@master`) | Immutable commit hashes block upstream tag hijacking while Dependabot keeps updates automated. |
+| **Shift-Left Image Gate** | **Smoke test + Trivy (`TRIVY_EXIT_ON_EOL=1`) BEFORE push** | Push straight to registry, scan later | Stops broken, vulnerable, or EOL artifacts from entering `ghcr.io`. |
+| **Image Signing** | **Cosign Keyless (Fulcio + Rekor)** on `@sha256` digest | Static GPG/Cosign key pair on mutable `:latest` tag | Ephemeral private key lives only in RAM and disappears after signing; Rekor proves the signature happened while the short-lived cert was valid. |
+| **Modularity** | **Composite Action** (steps) + **Reusable Workflow** (jobs) | Duplicated YAML across jobs/repos | Composite actions reuse step logic inside a job (DRY, safe `env:` inputs); reusable workflows enforce full job lifecycles and Environment gates centrally. |
+| **PR Feedback** | **Sticky PR Comment Bot** (`<!-- ci-sticky-comment -->`) | New comment per push | Keeps PR discussions readable by updating a single summary table in place. |
+
+---
+
+## Troubleshooting Checklist
+
+- **Gitleaks `403 Resource not accessible by integration` on PRs**
+  - Add `pull-requests: read` to the `secret-scan` job's `permissions:` block so it can list PR commits via the GitHub API.
+- **GHCR `denied: installation not allowed to Read organization package`**
+  - Verify `push-image` has `permissions: packages: write` and check **Settings → Actions → General → Workflow permissions**.
+- **Trivy passes on an old EOL base image (0 vulnerabilities)**
+  - `ignore-unfixed: true` hides vulnerabilities on unsupported OS versions. Keep `TRIVY_EXIT_ON_EOL: '1'` enabled to catch EOL images.
+- **PostgreSQL flaky `ECONNREFUSED`**
+  - Container `running` ≠ database accepting TCP connections. Keep both `services.postgres.options` (`--health-cmd`) and the `pg_isready` wait loop (analogous to Kubernetes `readinessProbe`).
+- **Docker Hub `connection reset by peer` during build**
+  - Transient CDN/network flake—use **Re-run failed jobs**. In enterprise environments, mitigate with a pull-through registry cache (e.g., ECR / Harbor).
